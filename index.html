@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid Club Secret Santa</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Fraunces (Festive Display) & Plus Jakarta Sans (Clean Body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Canvas Confetti for celebratory reveal -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Fraunces', 'serif'],
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        evergreen: {
+                            800: '#1B4739',
+                            900: '#14362B',
+                            950: '#0B2019',
+                        },
+                        cream: {
+                            50: '#FDFBF7',
+                            100: '#F7F3EA',
+                            200: '#EFE8D8',
+                        },
+                        berry: {
+                            600: '#B91C1C',
+                            700: '#991B1B',
+                        },
+                        gold: {
+                            400: '#FACC15',
+                            500: '#D97706',
+                            600: '#B45309',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FDFBF7;
+            background-image: radial-gradient(#E5DEC9 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: #1F2937;
+        }
+        /* Subtle Snowfall Animation */
+        .snowflake {
+            position: fixed;
+            top: -10px;
+            z-index: 0;
+            user-select: none;
+            pointer-events: none;
+            color: #CBD5E1;
+            opacity: 0.5;
+            animation: fall linear infinite;
+        }
+        .snow-paused .snowflake {
+            display: none;
+        }
+        @keyframes fall {
+            0% { transform: translateY(-10vh) rotate(0deg); }
+            100% { transform: translateY(110vh) rotate(360deg); }
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F7F3EA; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col relative overflow-x-hidden">
+
+    <!-- Ambient Snowfall Container -->
+    <div id="snow-container" aria-hidden="true"></div>
+
+    <!-- Toast Notification Container (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+    <!-- Custom Modal Container (Replaces confirm/prompt) -->
+    <div id="custom-modal" class="fixed inset-0 bg-evergreen-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-cream-200 transform transition-all">
+            <div class="flex items-center gap-3 mb-3">
+                <div id="modal-icon-bg" class="p-2.5 rounded-xl bg-amber-100 text-amber-700">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 id="modal-title" class="font-display text-xl font-bold text-evergreen-900">Confirm Action</h3>
+            </div>
+            <p id="modal-message" class="text-slate-600 text-sm leading-relaxed mb-6">Are you sure you want to proceed?</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                <button id="modal-confirm-btn" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-berry-600 hover:bg-berry-700 shadow-sm transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Member Modal -->
+    <div id="edit-member-modal" class="fixed inset-0 bg-evergreen-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-cream-200">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display text-xl font-bold text-evergreen-900 flex items-center gap-2">
+                    <i data-lucide="user-pen" class="w-5 h-5 text-berry-600"></i>
+                    Edit Club Member
+                </h3>
+                <button onclick="closeEditModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="saveEditedMember(event)" class="space-y-3.5">
+                <input type="hidden" id="edit-member-id">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Member Name *</label>
+                    <input type="text" id="edit-member-name" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-evergreen-800 outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Email Address *</label>
+                    <input type="email" id="edit-member-email" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-evergreen-800 outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Wishlist & Gift Hints</label>
+                    <textarea id="edit-member-wishlist" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-evergreen-800 outline-none text-sm"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-evergreen-900 hover:bg-evergreen-800">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Top Festive Header -->
+    <header class="bg-evergreen-900 text-cream-50 shadow-lg relative z-10 border-b-4 border-gold-500">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="bg-berry-600 p-3 rounded-2xl shadow-inner border border-red-400/30 shrink-0">
+                    <i data-lucide="gift" class="w-7 h-7 text-cream-50"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 id="header-event-title" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">Club Secret Santa 2026</h1>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-evergreen-800 text-gold-400 border border-gold-500/30">
+                            In-Person Gift Exchange
+                        </span>
+                    </div>
+                    <p id="header-event-meta" class="text-cream-200/85 text-xs sm:text-sm mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span>🎁 Budget: ₹500 / $20</span>
+                        <span>•</span>
+                        <span>📅 Dec 24, 2026 at 6:00 PM • Club Room 302</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Quick Utility Controls -->
+            <div class="flex items-center gap-2 self-start sm:self-center">
+                <button onclick="toggleSnowfall()" id="btn-snow-toggle" class="p-2 rounded-xl bg-evergreen-800 hover:bg-evergreen-700 text-cream-100 border border-white/10 transition" title="Toggle Snowfall">
+                    <i data-lucide="snowflake" class="w-4 h-4 text-sky-300"></i>
+                </button>
+                <button onclick="loadDemoClub()" class="px-3.5 py-2 rounded-xl bg-evergreen-800 hover:bg-evergreen-700 text-cream-100 text-xs font-semibold border border-white/10 transition flex items-center gap-1.5" title="Load sample club members">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gold-400"></i>
+                    <span>Load Demo Club</span>
+                </button>
+                <button onclick="exportState()" class="p-2 rounded-xl bg-evergreen-800 hover:bg-evergreen-700 text-cream-100 border border-white/10 transition" title="Download JSON Backup">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                </button>
+                <label class="p-2 rounded-xl bg-evergreen-800 hover:bg-evergreen-700 text-cream-100 border border-white/10 transition cursor-pointer" title="Restore JSON Backup">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <input type="file" id="import-file" accept=".json" class="hidden" onchange="importState(event)">
+                </label>
+            </div>
+        </div>
+
+        <!-- 3-Step Stepper Navigation -->
+        <div class="max-w-5xl mx-auto px-4 sm:px-6">
+            <nav class="flex gap-1 sm:gap-2 overflow-x-auto pb-0" aria-label="Tabs">
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-3 text-sm font-semibold rounded-t-xl transition flex items-center gap-2 whitespace-nowrap bg-cream-50 text-evergreen-900">
+                    <span class="w-5 h-5 rounded-full bg-evergreen-900 text-white text-xs flex items-center justify-center font-bold">1</span>
+                    <span>Club Roster & Rules</span>
+                    <span id="badge-member-count" class="ml-0.5 px-2 py-0.5 text-xs rounded-full bg-evergreen-900/10 text-evergreen-900 font-bold">0</span>
+                </button>
+                <button onclick="switchTab('draw')" id="tab-btn-draw" class="tab-btn px-4 py-3 text-sm font-semibold rounded-t-xl transition flex items-center gap-2 whitespace-nowrap text-cream-200 hover:text-white hover:bg-evergreen-800/60">
+                    <span class="w-5 h-5 rounded-full bg-white/15 text-xs flex items-center justify-center font-bold">2</span>
+                    <span>Spoiler-Free Draw</span>
+                    <span id="badge-draw-status" class="hidden ml-0.5 px-2 py-0.5 text-[11px] rounded-full bg-gold-500 text-evergreen-950 font-bold">Locked</span>
+                </button>
+                <button onclick="switchTab('dispatch')" id="tab-btn-dispatch" class="tab-btn px-4 py-3 text-sm font-semibold rounded-t-xl transition flex items-center gap-2 whitespace-nowrap text-cream-200 hover:text-white hover:bg-evergreen-800/60">
+                    <span class="w-5 h-5 rounded-full bg-white/15 text-xs flex items-center justify-center font-bold">3</span>
+                    <span>Auto-Email Everyone</span>
+                    <span id="badge-sent-count" class="hidden ml-0.5 px-2 py-0.5 text-[11px] rounded-full bg-emerald-500 text-white font-bold">0/0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 relative z-10">
+
+        <!-- ========================================== -->
+        <!-- STEP 1: EVENT CONFIG & MEMBER ROSTER       -->
+        <!-- ========================================== -->
+        <section id="tab-setup" class="space-y-6">
+            
+            <!-- Event Configuration Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-cream-200 p-5 sm:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="font-display text-xl font-bold text-evergreen-900 flex items-center gap-2">
+                        <i data-lucide="calendar-heart" class="w-5 h-5 text-berry-600"></i>
+                        Event & Club Configuration
+                    </h2>
+                    <span class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
+                        <i data-lucide="check" class="w-3 h-3"></i> Auto-saved
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Club / Event Name</label>
+                        <input type="text" id="input-event-name" placeholder="Club Secret Santa 2026" oninput="updateEventSettings()"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Gift Budget Limit</label>
+                        <input type="text" id="input-event-budget" placeholder="e.g. ₹500 / $20" oninput="updateEventSettings()"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Gift Exchange Date & Venue</label>
+                        <input type="text" id="input-event-date" placeholder="e.g. Dec 24, 2026 • 6:00 PM at Club Room 302" oninput="updateEventSettings()"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm font-medium">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Gift Exchange Notes & Guidelines</label>
+                    <textarea id="input-event-rules" rows="2" oninput="updateEventSettings()"
+                        placeholder="e.g. Everyone meets in person for the gift exchange! Wrap your gift nicely and attach a funny clue tag instead of your name."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm"></textarea>
+                </div>
+            </div>
+
+            <!-- Add Member & Roster Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left Column: Add Member + Bulk Paste + Exclusions (5 cols) -->
+                <div class="lg:col-span-5 space-y-6">
+                    
+                    <!-- Single Member Form Card -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-cream-200 p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="font-display text-xl font-bold text-evergreen-900 flex items-center gap-2">
+                                <i data-lucide="user-plus" class="w-5 h-5 text-berry-600"></i>
+                                Add Club Member
+                            </h2>
+                            <button type="button" onclick="toggleBulkImport()" class="text-xs font-bold text-evergreen-800 hover:text-berry-600 bg-cream-100 hover:bg-cream-200 px-2.5 py-1.5 rounded-lg transition flex items-center gap-1">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                <span>Bulk Paste / CSV</span>
+                            </button>
+                        </div>
+
+                        <!-- Expandable Bulk Paste Section -->
+                        <div id="bulk-import-drawer" class="hidden mb-5 p-4 rounded-xl bg-cream-100 border border-cream-200 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold uppercase tracking-wider text-evergreen-900">Quick-Add Multiple Members</span>
+                                <button type="button" onclick="toggleBulkImport()" class="text-xs text-slate-500 hover:text-slate-800 font-semibold">Close</button>
+                            </div>
+                            <p class="text-xs text-slate-600 leading-relaxed">
+                                Paste one member per line (wishlist optional):<br>
+                                <code class="text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200">Name, email@club.com, Wishlist</code>
+                            </p>
+                            <textarea id="bulk-paste-input" rows="4" placeholder="Priya Nair, priya@example.com, Mystery books & dark chocolate&#10;Rohan Das, rohan@example.com, Coffee beans & desk plants&#10;Meera Iyer, meera@example.com, Scented candles"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-evergreen-800 outline-none text-xs font-mono"></textarea>
+                            <button type="button" onclick="processBulkImport()" class="w-full py-2 px-3 rounded-xl bg-evergreen-900 hover:bg-evergreen-800 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="list-plus" class="w-4 h-4"></i>
+                                <span>Import All Lines</span>
+                            </button>
+                        </div>
+
+                        <!-- Single Add Form -->
+                        <form id="add-member-form" onsubmit="addParticipant(event)" class="space-y-3.5">
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Email Address * <span class="text-[11px] font-normal lowercase text-slate-400">(everyone receives their match by email)</span></label>
+                                <input type="email" id="member-email" required placeholder="e.g. aarav@example.com"
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm">
+                            </div>
+
+                            <!-- Wishlist -->
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Gift Wishlist & Hints <span class="text-[11px] font-normal lowercase text-slate-400">(optional)</span></label>
+                                <textarea id="member-wishlist" rows="2" placeholder="e.g. Sci-fi books, dark chocolate, desk plants, M-size hoodies..."
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-evergreen-800 focus:ring-2 focus:ring-evergreen-800/20 outline-none text-sm"></textarea>
+                            </div>
+
+                            <button type="submit" class="w-full py-3 px-4 rounded-xl bg-evergreen-900 hover:bg-evergreen-800 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>Add to Club Roster</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Exclusion Pairs Manager -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-cream-200 p-5 sm:p-6">
+                        <h3 class="font-display text-lg font-bold text-evergreen-900 mb-1 flex items-center gap-2">
+                            <i data-lucide="ban" class="w-4 h-4 text-berry-600"></i>
+                            Exclusion Pairs (Optional)
+                        </h3>
+                        <p class="text-xs text-slate-500 mb-3">Prevent roommates, couples, or siblings from drawing each other.</p>
+                        
+                        <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                            <select id="excl-person-a" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white outline-none">
+                                <option value="">Member A</option>
+                            </select>
+                            <select id="excl-person-b" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white outline-none">
+                                <option value="">Member B</option>
+                            </select>
+                            <button type="button" onclick="addExclusion()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition shrink-0">
+                                Block Pair
+                            </button>
+                        </div>
+
+                        <div id="exclusion-list" class="flex flex-wrap gap-2">
+                            <!-- Exclusion chips injected here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Club Roster List (7 cols) -->
+                <div class="lg:col-span-7">
+                    <div class="bg-white rounded-2xl shadow-sm border border-cream-200 p-5 sm:p-6 h-full flex flex-col">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                            <div>
+                                <h2 class="font-display text-xl font-bold text-evergreen-900">Club Roster</h2>
+                                <div id="roster-badges" class="flex flex-wrap items-center gap-2 mt-1.5">
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">Total Members: 0</span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">✉️ Auto-Email Enabled for All</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="clearAllParticipants()" id="btn-clear-members" class="hidden text-xs font-semibold text-berry-600 hover:text-berry-700 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition">
+                                    Clear All
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div id="roster-empty" class="flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
+                            <div class="w-16 h-16 rounded-2xl bg-cream-100 text-evergreen-800 flex items-center justify-center mb-3">
+                                <i data-lucide="users" class="w-8 h-8"></i>
+                            </div>
+                            <h3 class="font-display text-lg font-bold text-evergreen-900">Your club roster is empty</h3>
+                            <p class="text-sm text-slate-500 max-w-xs mt-1 mb-4">Add at least 3 members with their email addresses—everyone will receive their Secret Santa match via email, then meet in person for the gift exchange!</p>
+                            <button onclick="loadDemoClub()" class="px-4 py-2.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-evergreen-900 text-xs font-bold transition flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-gold-600"></i>
+                                <span>Load Sample Club</span>
+                            </button>
+                        </div>
+
+                        <!-- Member Cards List -->
+                        <div id="roster-list" class="space-y-3 hidden">
+                            <!-- Member cards injected here -->
+                        </div>
+
+                        <!-- Bottom CTA to Step 2 -->
+                        <div id="proceed-to-draw-banner" class="hidden mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                            <span class="text-xs text-slate-600 font-medium">Ready to run the spoiler-free Secret Santa draw?</span>
+                            <button onclick="switchTab('draw')" class="px-5 py-2.5 rounded-xl bg-berry-600 hover:bg-berry-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                                <span>Step 2: Run Secret Draw</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- STEP 2: SPOILER-FREE RANDOMIZED DRAW       -->
+        <!-- ========================================== -->
+        <section id="tab-draw" class="hidden space-y-6">
+            
+            <!-- Draw Action Card -->
+            <div class="bg-evergreen-900 text-cream-50 rounded-2xl p-6 sm:p-8 shadow-md relative overflow-hidden">
+                <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div class="max-w-xl">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gold-500/20 text-gold-400 border border-gold-400/30 mb-3">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                            100% Spoiler-Free Derangement Engine
+                        </span>
+                        <h2 class="font-display text-2xl sm:text-3xl font-bold text-white mb-2">Generate Secret Santa Pairings</h2>
+                        <p class="text-cream-200/90 text-sm leading-relaxed">
+                            Every member gives once and receives once, respecting all exclusion rules. Once locked in, assignments remain <strong>strictly hidden from your screen</strong> so you can join the fun too!
+                        </p>
+                    </div>
+                    <div class="shrink-0 flex flex-col gap-2.5">
+                        <button onclick="runSecretSantaDraw()" class="px-6 py-3.5 rounded-xl bg-berry-600 hover:bg-berry-700 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                            <i data-lucide="shuffle" class="w-5 h-5"></i>
+                            <span id="btn-draw-text">Run Secret Santa Draw</span>
+                        </button>
+                        <p id="draw-timestamp" class="text-[11px] text-center text-cream-200/75 hidden">Locked at --:--</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Before Draw Placeholder -->
+            <div id="draw-empty-state" class="bg-white rounded-2xl border border-cream-200 p-10 text-center">
+                <div class="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="gift" class="w-8 h-8"></i>
+                </div>
+                <h3 class="font-display text-xl font-bold text-evergreen-900">Ready When You Are!</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto mt-1">Click <strong>Run Secret Santa Draw</strong> above to pair your club members. None of the matches will be shown on screen.</p>
+            </div>
+
+            <!-- Locked Pairings Vault View -->
+            <div id="draw-locked-panel" class="hidden space-y-6">
+                <div class="bg-white rounded-2xl border-2 border-emerald-600/30 p-6 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div class="flex items-center gap-3.5">
+                            <div class="p-3 rounded-2xl bg-emerald-100 text-emerald-800">
+                                <i data-lucide="lock" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display text-xl font-bold text-evergreen-900">Matches Locked in Spoiler-Free Vault</h3>
+                                <p class="text-xs sm:text-sm text-slate-500">All <span id="locked-member-count" class="font-bold text-evergreen-900">0</span> members have been paired for the in-person gift exchange.</p>
+                            </div>
+                        </div>
+                        <button onclick="switchTab('dispatch')" class="px-5 py-3 rounded-xl bg-evergreen-900 hover:bg-evergreen-800 text-white font-bold text-sm shadow transition flex items-center justify-center gap-2">
+                            <span>Step 3: Auto-Email Everyone</span>
+                            <i data-lucide="send" class="w-4 h-4 text-gold-400"></i>
+                        </button>
+                    </div>
+
+                    <!-- Masked Member Vault Grid -->
+                    <div id="locked-vault-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 pt-5">
+                        <!-- Masked cards injected here -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- STEP 3: AUTOMATED EMAIL DISPATCH FOR ALL   -->
+        <!-- ========================================== -->
+        <section id="tab-dispatch" class="hidden space-y-6">
+
+            <!-- If draw hasn't been run yet -->
+            <div id="dispatch-no-draw" class="bg-white rounded-2xl border border-cream-200 p-10 text-center">
+                <div class="w-16 h-16 rounded-2xl bg-cream-100 text-evergreen-900 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="mail-warning" class="w-8 h-8"></i>
+                </div>
+                <h3 class="font-display text-xl font-bold text-evergreen-900">Generate Matches First</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto mt-1 mb-4">Run the Secret Santa draw in Step 2 before emailing every member their Secret Santa match.</p>
+                <button onclick="switchTab('draw')" class="px-5 py-2.5 rounded-xl bg-evergreen-900 text-white text-sm font-semibold">Go to Step 2</button>
+            </div>
+
+            <!-- Active Automated Email Dispatch Center -->
+            <div id="dispatch-active-panel" class="hidden space-y-6">
+                
+                <!-- Automated Email Dispatch Center for Everyone -->
+                <div class="bg-white rounded-2xl border border-cream-200 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900">✉️ Email Dispatch for All Members</span>
+                                <span id="dispatch-mode-pill" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">1-Click Mail Client Mode</span>
+                            </div>
+                            <h2 class="font-display text-xl sm:text-2xl font-bold text-evergreen-900 mt-1">Automated Email Dispatch Center</h2>
+                            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Send every club member an email revealing who they are Secret Santa for—while keeping every match hidden from your screen.</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button onclick="sendTestPreviewEmail()" class="px-3.5 py-2.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-evergreen-900 text-xs font-bold transition flex items-center gap-1.5" title="Test email formatting with dummy match Alex Rivera">
+                                <i data-lucide="flask-conical" class="w-4 h-4 text-berry-600"></i>
+                                <span>🧪 Send Test Preview</span>
+                            </button>
+                            <button onclick="toggleEmailJsDrawer()" class="px-3.5 py-2.5 rounded-xl border border-evergreen-800/30 hover:bg-evergreen-900/5 text-evergreen-900 text-xs font-bold transition flex items-center gap-1.5">
+                                <i data-lucide="zap" class="w-4 h-4 text-gold-600"></i>
+                                <span>Configure Direct Auto-Send (EmailJS)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible EmailJS Direct Browser Auto-Send Config Drawer -->
+                    <div id="emailjs-config-drawer" class="hidden p-5 rounded-2xl bg-evergreen-950 text-cream-50 border border-gold-500/30 space-y-4">
+                        <div class="flex items-start justify-between gap-4">
+                            <div>
+                                <h3 class="font-display text-lg font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="zap" class="w-5 h-5 text-gold-400"></i>
+                                    Direct Browser Auto-Send via EmailJS (Free Tier)
+                                </h3>
+                                <p class="text-xs text-cream-200/80 mt-1 leading-relaxed">
+                                    Connect a free <a href="https://www.emailjs.com/" target="_blank" rel="noopener" class="underline text-gold-400">EmailJS</a> account to automatically send all emails in the background with one click. Your template should accept: <code class="bg-white/10 px-1 rounded">{{to_name}}</code>, <code class="bg-white/10 px-1 rounded">{{to_email}}</code>, <code class="bg-white/10 px-1 rounded">{{subject}}</code>, and <code class="bg-white/10 px-1 rounded">{{message}}</code>.
+                                </p>
+                            </div>
+                            <button onclick="toggleEmailJsDrawer()" class="text-cream-200 hover:text-white p-1">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-cream-200/75 mb-1">Service ID</label>
+                                <input type="text" id="ejs-service-id" placeholder="service_xxxxxxx" oninput="saveEmailJsConfig()"
+                                    class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-white/40 text-xs font-mono outline-none focus:border-gold-400">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-cream-200/75 mb-1">Template ID</label>
+                                <input type="text" id="ejs-template-id" placeholder="template_xxxxxxx" oninput="saveEmailJsConfig()"
+                                    class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-white/40 text-xs font-mono outline-none focus:border-gold-400">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-cream-200/75 mb-1">Public Key</label>
+                                <input type="text" id="ejs-public-key" placeholder="user_xxxxxxxxxxxx" oninput="saveEmailJsConfig()"
+                                    class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-white/40 text-xs font-mono outline-none focus:border-gold-400">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Action & Progress Bar -->
+                    <div class="p-4 rounded-xl bg-cream-100/80 border border-cream-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div class="flex-1 space-y-1.5">
+                            <div class="flex items-center justify-between text-xs font-bold text-evergreen-900">
+                                <span id="dispatch-progress-label">Emails Sent to Club Members: 0 of 0</span>
+                                <span id="dispatch-progress-pct">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-cream-200 rounded-full overflow-hidden">
+                                <div id="dispatch-progress-bar" class="h-full bg-emerald-600 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <p id="dispatch-sub-progress" class="text-[11px] text-slate-500">All matches remain hidden on your screen during dispatch</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button id="btn-auto-send-all" onclick="autoSendAllViaEmailJS()" class="hidden px-5 py-3 rounded-xl bg-berry-600 hover:bg-berry-700 text-white font-bold text-xs sm:text-sm shadow transition flex items-center gap-2">
+                                <i data-lucide="rocket" class="w-4 h-4 text-gold-400"></i>
+                                <span>🚀 Auto-Email Everyone Now</span>
+                            </button>
+                            <button id="btn-send-sequential-all" onclick="sendNextSequential()" class="px-5 py-3 rounded-xl bg-berry-600 hover:bg-berry-700 text-white font-bold text-xs sm:text-sm shadow transition flex items-center gap-2">
+                                <i data-lucide="send" class="w-4 h-4 text-gold-400"></i>
+                                <span>✉️ Email Next Member</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Per-Member Dispatch Queue Grid -->
+                <div id="dispatch-member-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Member dispatch cards injected here -->
+                </div>
+
+                <!-- Emergency Organizer Override Footer Box -->
+                <div class="mt-10 pt-6 border-t border-cream-200">
+                    <div class="bg-white rounded-2xl border border-red-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3">
+                            <div class="p-2 rounded-xl bg-red-50 text-berry-600 shrink-0 mt-0.5">
+                                <i data-lucide="eye-off" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-evergreen-900">Emergency Organizer Override (Spoils Draw)</h4>
+                                <p class="text-xs text-slate-500 mt-0.5">Only unlock if a member lost their email and you need to manually check who they got.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleEmergencyOverride()" id="btn-emergency-override" class="px-4 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-berry-700 text-xs font-bold transition shrink-0">
+                            Unlock Emergency Lookup
+                        </button>
+                    </div>
+
+                    <!-- Emergency Lookup Panel (Hidden until explicitly confirmed) -->
+                    <div id="emergency-lookup-panel" class="hidden mt-3 bg-red-50/70 border border-red-200 rounded-2xl p-5 space-y-3">
+                        <div class="flex flex-col sm:flex-row gap-3 items-end">
+                            <div class="flex-1 w-full">
+                                <label class="block text-xs font-bold text-berry-800 mb-1">Select Member Who Lost Their Email:</label>
+                                <select id="emergency-member-select" onchange="revealSingleEmergencyMatch()" class="w-full px-3.5 py-2.5 rounded-xl border border-red-200 bg-white text-sm font-semibold text-evergreen-900 outline-none">
+                                    <option value="">-- Choose member to inspect --</option>
+                                </select>
+                            </div>
+                            <button onclick="lockEmergencyOverride()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">
+                                Hide & Re-Lock
+                            </button>
+                        </div>
+                        <div id="emergency-result-box" class="hidden p-3.5 rounded-xl bg-white border border-red-200 text-sm text-berry-900 font-semibold">
+                            <!-- Single emergency match shown here -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-6 text-center text-xs text-slate-400 relative z-10">
+        <p>Club Secret Santa Generator & Automated Email Dispatcher • Spoiler-Free & Privacy-First</p>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // ==========================================
+        // 1. STATE MANAGEMENT & PERSISTENCE
+        // ==========================================
+        const STORAGE_KEY = 'club_secret_santa_email_dispatcher_v2';
+
+        let appState = {
+            event: {
+                name: 'Club Secret Santa 2026',
+                budget: '₹500 / $20',
+                date: 'Dec 24, 2026 at 6:00 PM • Club Room 302',
+                rules: 'Everyone joins in person for the gift exchange! Wrap your gift and attach a playful clue tag instead of your name.'
+            },
+            participants: [], // { id, name, email, wishlist, assignedToId, emailStatus: 'queued'|'sending'|'sent'|'error' }
+            exclusions: [],   // [ [idA, idB], ... ]
+            drawGeneratedAt: null,
+            emailJs: {
+                serviceId: '',
+                templateId: '',
+                publicKey: ''
+            },
+            snowEnabled: true,
+            emergencyUnlocked: false
+        };
+
+        function initApp() {
+            createSnowflakes();
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    appState = {
+                        ...appState,
+                        ...parsed,
+                        participants: parsed.participants || [],
+                        emailJs: { ...appState.emailJs, ...(parsed.emailJs || {}) },
+                        emergencyUnlocked: false // Always lock emergency override on reload
+                    };
+                } catch (e) {
+                    console.error('Failed to restore saved state:', e);
+                }
+            }
+            syncUIWithState();
+            lucide.createIcons();
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            updateHeaderMeta();
+        }
+
+        // ==========================================
+        // 2. NAVIGATION & UI SYNCHRONIZATION
+        // ==========================================
+        function switchTab(tabName) {
+            ['setup', 'draw', 'dispatch'].forEach(t => {
+                const section = document.getElementById(`tab-${t}`);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (t === tabName) {
+                    section.classList.remove('hidden');
+                    btn.classList.add('bg-cream-50', 'text-evergreen-900');
+                    btn.classList.remove('text-cream-200', 'hover:text-white', 'hover:bg-evergreen-800/60');
+                } else {
+                    section.classList.add('hidden');
+                    btn.classList.remove('bg-cream-50', 'text-evergreen-900');
+                    btn.classList.add('text-cream-200', 'hover:text-white', 'hover:bg-evergreen-800/60');
+                }
+            });
+
+            if (tabName === 'draw') renderDrawPanel();
+            if (tabName === 'dispatch') renderDispatchPanel();
+            lucide.createIcons();
+        }
+
+        function syncUIWithState() {
+            document.getElementById('input-event-name').value = appState.event.name;
+            document.getElementById('input-event-budget').value = appState.event.budget;
+            document.getElementById('input-event-date').value = appState.event.date;
+            document.getElementById('input-event-rules').value = appState.event.rules;
+
+            document.getElementById('ejs-service-id').value = appState.emailJs.serviceId || '';
+            document.getElementById('ejs-template-id').value = appState.emailJs.templateId || '';
+            document.getElementById('ejs-public-key').value = appState.emailJs.publicKey || '';
+
+            if (!appState.snowEnabled) {
+                document.body.classList.add('snow-paused');
+            }
+
+            updateHeaderMeta();
+            renderParticipants();
+            renderExclusions();
+            renderDrawPanel();
+            renderDispatchPanel();
+        }
+
+        function updateEventSettings() {
+            appState.event.name = document.getElementById('input-event-name').value.trim() || 'Club Secret Santa 2026';
+            appState.event.budget = document.getElementById('input-event-budget').value.trim() || 'TBD';
+            appState.event.date = document.getElementById('input-event-date').value.trim() || 'TBD';
+            appState.event.rules = document.getElementById('input-event-rules').value.trim();
+            saveState();
+        }
+
+        function updateHeaderMeta() {
+            document.getElementById('header-event-title').textContent = appState.event.name;
+            document.getElementById('header-event-meta').innerHTML = `
+                <span>🎁 Budget: <strong>${escapeHtml(appState.event.budget)}</strong></span>
+                <span>•</span>
+                <span>📅 ${escapeHtml(appState.event.date)}</span>
+                <span>•</span>
+                <span>🤝 In-Person Gift Exchange</span>
+            `;
+            document.getElementById('badge-member-count').textContent = appState.participants.length;
+
+            const drawBadge = document.getElementById('badge-draw-status');
+            const sentBadge = document.getElementById('badge-sent-count');
+            if (appState.drawGeneratedAt && appState.participants.length >= 3) {
+                drawBadge.classList.remove('hidden');
+                const sentCount = appState.participants.filter(p => p.emailStatus === 'sent').length;
+                sentBadge.textContent = `${sentCount}/${appState.participants.length}`;
+                sentBadge.classList.remove('hidden');
+            } else {
+                drawBadge.classList.add('hidden');
+                sentBadge.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 3. MEMBER ROSTER, BULK PASTE & EXCLUSIONS
+        // ==========================================
+        function isValidEmail(email) {
+            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+        }
+
+        function addParticipant(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('member-name');
+            const emailInput = document.getElementById('member-email');
+            const wishlistInput = document.getElementById('member-wishlist');
+
+            const name = nameInput.value.trim();
+            const email = emailInput.value.trim();
+
+            if (!name || !email) return;
+
+            if (!isValidEmail(email)) {
+                showToast('Please enter a valid email address.', 'error');
+                emailInput.focus();
+                return;
+            }
+
+            if (appState.participants.some(p => p.email.toLowerCase() === email.toLowerCase())) {
+                showToast(`Email "${email}" is already in the roster!`, 'error');
+                return;
+            }
+
+            appState.participants.push({
+                id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                name,
+                email,
+                wishlist: wishlistInput.value.trim(),
+                assignedToId: null,
+                emailStatus: 'queued'
+            });
+
+            if (appState.drawGeneratedAt) {
+                resetDrawAssignments();
+                showToast('Member added — please re-run the draw in Step 2.', 'info');
+            } else {
+                showToast(`Added ${name} (${email}) to the club roster!`, 'success');
+            }
+
+            saveState();
+            renderParticipants();
+            renderExclusions();
+
+            nameInput.value = '';
+            emailInput.value = '';
+            wishlistInput.value = '';
+            nameInput.focus();
+        }
+
+        function toggleBulkImport() {
+            const drawer = document.getElementById('bulk-import-drawer');
+            drawer.classList.toggle('hidden');
+        }
+
+        function processBulkImport() {
+            const raw = document.getElementById('bulk-paste-input').value.trim();
+            if (!raw) {
+                showToast('Paste at least one line to import.', 'error');
+                return;
+            }
+
+            const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+            let addedCount = 0;
+            let skippedCount = 0;
+
+            lines.forEach(line => {
+                const parts = line.split(',').map(s => s.trim());
+                if (parts.length < 2) {
+                    skippedCount++;
+                    return;
+                }
+                const name = parts[0];
+                const email = parts[1];
+                if (!name || !isValidEmail(email)) {
+                    skippedCount++;
+                    return;
+                }
+                if (appState.participants.some(p => p.email.toLowerCase() === email.toLowerCase())) {
+                    skippedCount++;
+                    return;
+                }
+
+                // If legacy 3rd column is an attendance keyword, skip it and keep remaining columns as wishlist
+                let wishlist = '';
+                if (parts.length >= 3) {
+                    const col3 = parts[2].toLowerCase();
+                    if (['absent', 'missing', 'not attending', 'remote', 'present', 'attending', 'in-person', 'at draw'].includes(col3)) {
+                        wishlist = parts.slice(3).join(', ');
+                    } else {
+                        wishlist = parts.slice(2).join(', ');
+                    }
+                }
+
+                appState.participants.push({
+                    id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    name,
+                    email,
+                    wishlist,
+                    assignedToId: null,
+                    emailStatus: 'queued'
+                });
+                addedCount++;
+            });
+
+            if (addedCount > 0) {
+                if (appState.drawGeneratedAt) resetDrawAssignments();
+                saveState();
+                renderParticipants();
+                renderExclusions();
+                document.getElementById('bulk-paste-input').value = '';
+                toggleBulkImport();
+                showToast(`Imported ${addedCount} member(s)${skippedCount ? ` (${skippedCount} invalid/duplicate skipped)` : ''}!`, 'success');
+            } else {
+                showToast('No valid new members found. Format: Name, email@domain.com, Absent/Present, Wishlist', 'error');
+            }
+        }
+
+        function openEditModal(id) {
+            const member = appState.participants.find(p => p.id === id);
+            if (!member) return;
+            document.getElementById('edit-member-id').value = member.id;
+            document.getElementById('edit-member-name').value = member.name;
+            document.getElementById('edit-member-email').value = member.email;
+            document.getElementById('edit-member-wishlist').value = member.wishlist || '';
+
+            const modal = document.getElementById('edit-member-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeEditModal() {
+            const modal = document.getElementById('edit-member-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveEditedMember(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-member-id').value;
+            const member = appState.participants.find(p => p.id === id);
+            if (!member) return;
+
+            const newEmail = document.getElementById('edit-member-email').value.trim();
+            if (!isValidEmail(newEmail)) {
+                showToast('Please enter a valid email address.', 'error');
+                return;
+            }
+
+            member.name = document.getElementById('edit-member-name').value.trim();
+            member.email = newEmail;
+            member.wishlist = document.getElementById('edit-member-wishlist').value.trim();
+
+            saveState();
+            renderParticipants();
+            renderExclusions();
+            closeEditModal();
+            showToast(`Updated ${member.name}'s details!`, 'success');
+        }
+
+        function removeParticipant(id) {
+            appState.participants = appState.participants.filter(p => p.id !== id);
+            appState.exclusions = appState.exclusions.filter(pair => !pair.includes(id));
+            if (appState.drawGeneratedAt) resetDrawAssignments();
+            saveState();
+            renderParticipants();
+            renderExclusions();
+            showToast('Member removed from roster.', 'info');
+        }
+
+        function clearAllParticipants() {
+            openConfirmModal(
+                'Clear Entire Club Roster?',
+                'This will remove all members, exclusion rules, and current Secret Santa pairings.',
+                () => {
+                    appState.participants = [];
+                    appState.exclusions = [];
+                    appState.drawGeneratedAt = null;
+                    saveState();
+                    syncUIWithState();
+                    showToast('All members cleared.', 'info');
+                }
+            );
+        }
+
+        function renderParticipants() {
+            const listEl = document.getElementById('roster-list');
+            const emptyEl = document.getElementById('roster-empty');
+            const badgesEl = document.getElementById('roster-badges');
+            const clearBtn = document.getElementById('btn-clear-members');
+            const bannerEl = document.getElementById('proceed-to-draw-banner');
+
+            const total = appState.participants.length;
+
+            badgesEl.innerHTML = `
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">Total Members: ${total}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">✉️ Auto-Email Enabled for All</span>
+            `;
+
+            if (total === 0) {
+                emptyEl.classList.remove('hidden');
+                listEl.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+                bannerEl.classList.add('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            listEl.classList.remove('hidden');
+            clearBtn.classList.remove('hidden');
+            if (total >= 3) bannerEl.classList.remove('hidden');
+            else bannerEl.classList.add('hidden');
+
+            listEl.innerHTML = appState.participants.map(p => {
+                return `
+                    <div class="p-4 rounded-xl border border-slate-200/90 bg-cream-50/50 hover:bg-white transition flex items-start justify-between gap-3">
+                        <div class="space-y-1 min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-bold text-evergreen-900 text-sm">${escapeHtml(p.name)}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                    ✉️ Auto-Email
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+                                <i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i>
+                                <span>${escapeHtml(p.email)}</span>
+                            </p>
+                            ${p.wishlist ? `
+                                <p class="text-xs text-slate-600 line-clamp-2 pt-0.5"><strong class="text-slate-700">Wishlist:</strong> ${escapeHtml(p.wishlist)}</p>
+                            ` : ''}
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="openEditModal('${p.id}')" class="p-1.5 text-slate-400 hover:text-evergreen-900 hover:bg-slate-100 rounded-lg transition" title="Edit member">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="removeParticipant('${p.id}')" class="p-1.5 text-slate-400 hover:text-berry-600 hover:bg-red-50 rounded-lg transition" title="Remove member">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const optionsHtml = '<option value="">Select Member</option>' +
+                appState.participants.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+            document.getElementById('excl-person-a').innerHTML = optionsHtml;
+            document.getElementById('excl-person-b').innerHTML = optionsHtml;
+
+            lucide.createIcons();
+        }
+
+        function addExclusion() {
+            const idA = document.getElementById('excl-person-a').value;
+            const idB = document.getElementById('excl-person-b').value;
+
+            if (!idA || !idB) {
+                showToast('Select two members to exclude.', 'error');
+                return;
+            }
+            if (idA === idB) {
+                showToast('Members already cannot draw themselves!', 'info');
+                return;
+            }
+
+            const exists = appState.exclusions.some(pair =>
+                (pair[0] === idA && pair[1] === idB) || (pair[0] === idB && pair[1] === idA)
+            );
+            if (exists) {
+                showToast('This exclusion rule already exists.', 'info');
+                return;
+            }
+
+            appState.exclusions.push([idA, idB]);
+            if (appState.drawGeneratedAt) resetDrawAssignments();
+            saveState();
+            renderExclusions();
+            showToast('Exclusion pair added.', 'success');
+        }
+
+        function removeExclusion(index) {
+            appState.exclusions.splice(index, 1);
+            if (appState.drawGeneratedAt) resetDrawAssignments();
+            saveState();
+            renderExclusions();
+        }
+
+        function renderExclusions() {
+            const container = document.getElementById('exclusion-list');
+            if (appState.exclusions.length === 0) {
+                container.innerHTML = '<span class="text-xs text-slate-400 italic">No exclusion pairs set.</span>';
+                return;
+            }
+
+            container.innerHTML = appState.exclusions.map((pair, idx) => {
+                const pA = appState.participants.find(p => p.id === pair[0]);
+                const pB = appState.participants.find(p => p.id === pair[1]);
+                if (!pA || !pB) return '';
+                return `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-berry-700 text-xs font-medium">
+                        <span>${escapeHtml(pA.name)} ↔ ${escapeHtml(pB.name)}</span>
+                        <button onclick="removeExclusion(${idx})" class="hover:text-red-900 font-bold ml-1">&times;</button>
+                    </span>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // 4. SPOILER-FREE DERANGEMENT SOLVER
+        // ==========================================
+        function resetDrawAssignments() {
+            appState.participants.forEach(p => {
+                p.assignedToId = null;
+                p.emailStatus = 'queued';
+            });
+            appState.drawGeneratedAt = null;
+            appState.emergencyUnlocked = false;
+        }
+
+        function isExcluded(giverId, receiverId) {
+            if (giverId === receiverId) return true;
+            return appState.exclusions.some(pair =>
+                (pair[0] === giverId && pair[1] === receiverId) ||
+                (pair[0] === receiverId && pair[1] === giverId)
+            );
+        }
+
+        function fisherYatesShuffle(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function runSecretSantaDraw() {
+            const n = appState.participants.length;
+            if (n < 3) {
+                showToast('Add at least 3 members before running the Secret Santa draw!', 'error');
+                switchTab('setup');
+                return;
+            }
+
+            const executeDraw = () => {
+                const ids = appState.participants.map(p => p.id);
+                let validAssignment = null;
+
+                for (let attempt = 0; attempt < 250; attempt++) {
+                    const shuffledReceivers = fisherYatesShuffle(ids);
+                    const result = backtrackMatch(0, ids, shuffledReceivers, new Set(), {});
+                    if (result) {
+                        validAssignment = result;
+                        break;
+                    }
+                }
+
+                if (!validAssignment) {
+                    showToast('No valid Secret Santa draw possible with the current exclusion rules! Remove an exclusion pair and try again.', 'error');
+                    return;
+                }
+
+                appState.participants.forEach(p => {
+                    p.assignedToId = validAssignment[p.id];
+                    p.emailStatus = 'queued';
+                });
+                appState.drawGeneratedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                appState.emergencyUnlocked = false;
+
+                saveState();
+                renderDrawPanel();
+                renderDispatchPanel();
+                triggerConfetti();
+                showToast('🎉 Secret Santa pairings locked! Proceed to Step 3 to email everyone.', 'success');
+            };
+
+            if (appState.drawGeneratedAt) {
+                openConfirmModal(
+                    'Re-Shuffle Secret Santa Draw?',
+                    'This will generate brand-new randomized pairings and reset email delivery statuses to Queued.',
+                    executeDraw
+                );
+            } else {
+                executeDraw();
+            }
+        }
+
+        function backtrackMatch(index, givers, receiversPool, usedReceivers, currentMap) {
+            if (index === givers.length) return currentMap;
+            const giverId = givers[index];
+            for (const receiverId of receiversPool) {
+                if (!usedReceivers.has(receiverId) && !isExcluded(giverId, receiverId)) {
+                    usedReceivers.add(receiverId);
+                    currentMap[giverId] = receiverId;
+                    const solved = backtrackMatch(index + 1, givers, receiversPool, usedReceivers, currentMap);
+                    if (solved) return solved;
+                    usedReceivers.delete(receiverId);
+                    delete currentMap[giverId];
+                }
+            }
+            return null;
+        }
+
+        function renderDrawPanel() {
+            const emptyState = document.getElementById('draw-empty-state');
+            const lockedPanel = document.getElementById('draw-locked-panel');
+            const btnText = document.getElementById('btn-draw-text');
+            const timestampEl = document.getElementById('draw-timestamp');
+
+            if (!appState.drawGeneratedAt || appState.participants.length < 3) {
+                emptyState.classList.remove('hidden');
+                lockedPanel.classList.add('hidden');
+                btnText.textContent = 'Run Secret Santa Draw';
+                timestampEl.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            lockedPanel.classList.remove('hidden');
+            btnText.textContent = 'Re-Shuffle Draw';
+            timestampEl.textContent = `Locked at ${appState.drawGeneratedAt}`;
+            timestampEl.classList.remove('hidden');
+
+            document.getElementById('locked-member-count').textContent = appState.participants.length;
+
+            const vaultGrid = document.getElementById('locked-vault-grid');
+            vaultGrid.innerHTML = appState.participants.map(p => {
+                return `
+                    <div class="p-4 rounded-xl bg-cream-50 border border-cream-200 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-evergreen-900 truncate">${escapeHtml(p.name)}</div>
+                            <div class="text-[11px] font-medium text-slate-500 truncate">
+                                ${escapeHtml(p.email)}
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-evergreen-900 text-gold-400 text-[11px] font-bold flex items-center gap-1 shrink-0">
+                            <i data-lucide="lock" class="w-3 h-3"></i>
+                            Match Locked
+                        </span>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 5. AUTOMATED EMAIL DISPATCH FOR EVERYONE
+        // ==========================================
+        function buildSecretEmailPayload(giver, receiver) {
+            const subject = `🎄 ${appState.event.name}: Your Secret Santa Match!`;
+
+            const lines = [
+                `Ho Ho Ho, ${giver.name}! 🎅✨`,
+                ``,
+                `The club Secret Santa draw is complete! Here is your official Secret Santa assignment for our upcoming in-person gift exchange:`,
+                ``,
+                `🎁  YOU ARE SECRET SANTA FOR:  ${receiver.name.toUpperCase()}`,
+                ``,
+                `----------------------------------------`,
+                `📋 IN-PERSON GIFT EXCHANGE DETAILS`,
+                `----------------------------------------`,
+                `💰 Gift Budget: ${appState.event.budget}`,
+                `📅 Date & Venue: ${appState.event.date}`,
+                `💝 ${receiver.name}'s Wishlist & Hints:`,
+                `   ${receiver.wishlist ? receiver.wishlist : 'No specific wishlist listed — feel free to surprise them!'}`
+            ];
+
+            if (appState.event.rules) {
+                lines.push(
+                    ``,
+                    `📌 Club Exchange Notes:`,
+                    `   ${appState.event.rules}`
+                );
+            }
+
+            lines.push(
+                ``,
+                `See you at the gift exchange — keep it a secret until we unwrap! 🤫🎄`,
+                `— Sent via ${appState.event.name} Organizer`
+            );
+
+            return {
+                subject,
+                body: lines.join('\n')
+            };
+        }
+
+        function isEmailJsConfigured() {
+            return Boolean(
+                appState.emailJs.serviceId.trim() &&
+                appState.emailJs.templateId.trim() &&
+                appState.emailJs.publicKey.trim()
+            );
+        }
+
+        function toggleEmailJsDrawer() {
+            document.getElementById('emailjs-config-drawer').classList.toggle('hidden');
+        }
+
+        function saveEmailJsConfig() {
+            appState.emailJs.serviceId = document.getElementById('ejs-service-id').value.trim();
+            appState.emailJs.templateId = document.getElementById('ejs-template-id').value.trim();
+            appState.emailJs.publicKey = document.getElementById('ejs-public-key').value.trim();
+            saveState();
+            renderDispatchPanel();
+        }
+
+        function renderDispatchPanel() {
+            const noDrawEl = document.getElementById('dispatch-no-draw');
+            const activePanelEl = document.getElementById('dispatch-active-panel');
+
+            if (!appState.drawGeneratedAt || appState.participants.length < 3) {
+                noDrawEl.classList.remove('hidden');
+                activePanelEl.classList.add('hidden');
+                return;
+            }
+
+            noDrawEl.classList.add('hidden');
+            activePanelEl.classList.remove('hidden');
+
+            // Update EmailJS vs Mailto buttons
+            const configured = isEmailJsConfigured();
+            const modePill = document.getElementById('dispatch-mode-pill');
+            const autoAllBtn = document.getElementById('btn-auto-send-all');
+            const seqAllBtn = document.getElementById('btn-send-sequential-all');
+
+            if (configured) {
+                modePill.textContent = '⚡ Direct Auto-Send Ready (EmailJS)';
+                modePill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                autoAllBtn.classList.remove('hidden');
+                seqAllBtn.classList.add('hidden');
+            } else {
+                modePill.textContent = '✉️ 1-Click Mail Client Mode';
+                modePill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700';
+                autoAllBtn.classList.add('hidden');
+                seqAllBtn.classList.remove('hidden');
+            }
+
+            // Progress calculation across all club members
+            const total = appState.participants.length;
+            const totalSent = appState.participants.filter(p => p.emailStatus === 'sent').length;
+            const pct = total > 0 ? Math.round((totalSent / total) * 100) : 0;
+
+            document.getElementById('dispatch-progress-label').textContent = `Emails Sent to Club Members: ${totalSent} of ${total}`;
+            document.getElementById('dispatch-progress-pct').textContent = `${pct}%`;
+            document.getElementById('dispatch-progress-bar').style.width = `${pct}%`;
+            document.getElementById('dispatch-sub-progress').textContent = totalSent === total && total > 0
+                ? '🎉 Every club member has been emailed their Secret Santa match!'
+                : 'All matches remain hidden on your screen during dispatch';
+
+            // Render per-member dispatch cards (STRICTLY NO RECEIVER NAME IN DOM!)
+            const grid = document.getElementById('dispatch-member-grid');
+            grid.innerHTML = appState.participants.map(p => {
+                let statusBadge = '';
+                if (p.emailStatus === 'sent') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✅ Emailed</span>`;
+                } else if (p.emailStatus === 'sending') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200 animate-pulse">⏳ Sending...</span>`;
+                } else if (p.emailStatus === 'error') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-berry-700 border border-red-200">⚠️ Failed</span>`;
+                } else {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Queued</span>`;
+                }
+
+                return `
+                    <div class="bg-white rounded-2xl border border-cream-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <h4 class="font-bold text-evergreen-900 text-base truncate">${escapeHtml(p.name)}</h4>
+                                <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(p.email)}</p>
+                            </div>
+                            <div class="shrink-0">${statusBadge}</div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            ${configured ? `
+                                <button onclick="sendSingleViaEmailJS('${p.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-berry-600 hover:bg-berry-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="zap" class="w-3.5 h-3.5 text-gold-400"></i>
+                                    <span>${p.emailStatus === 'sent' ? 'Re-Send Auto Email' : 'Auto-Send Email'}</span>
+                                </button>
+                            ` : `
+                                <button onclick="openPrefilledMailClient('${p.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-evergreen-900 hover:bg-evergreen-800 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="mail" class="w-3.5 h-3.5 text-gold-400"></i>
+                                    <span>✉️ Open Pre-Filled Email</span>
+                                </button>
+                            `}
+                            <button onclick="copySecretEmailText('${p.id}')" class="py-2.5 px-3 rounded-xl bg-cream-100 hover:bg-cream-200 text-evergreen-900 text-xs font-semibold transition flex items-center justify-center gap-1.5" title="Copy secret email text to clipboard without viewing">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                <span>📋 Copy Email</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Populate emergency lookup dropdown
+            const emergSelect = document.getElementById('emergency-member-select');
+            emergSelect.innerHTML = '<option value="">-- Choose member to inspect --</option>' +
+                appState.participants.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- Option A: Direct Auto-Send via EmailJS REST API ---
+        async function sendSingleViaEmailJS(giverId, silentToast = false) {
+            if (!isEmailJsConfigured()) {
+                showToast('Configure EmailJS credentials first!', 'error');
+                return false;
+            }
+
+            const giver = appState.participants.find(p => p.id === giverId);
+            const receiver = giver ? appState.participants.find(r => r.id === giver.assignedToId) : null;
+            if (!giver || !receiver) return false;
+
+            const payload = buildSecretEmailPayload(giver, receiver);
+            giver.emailStatus = 'sending';
+            renderDispatchPanel();
+
+            try {
+                const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        service_id: appState.emailJs.serviceId,
+                        template_id: appState.emailJs.templateId,
+                        user_id: appState.emailJs.publicKey,
+                        template_params: {
+                            to_name: giver.name,
+                            to_email: giver.email,
+                            subject: payload.subject,
+                            message: payload.body,
+                            event_name: appState.event.name
+                        }
+                    })
+                });
+
+                if (!res.ok) {
+                    const errText = await res.text();
+                    throw new Error(errText || `HTTP ${res.status}`);
+                }
+
+                giver.emailStatus = 'sent';
+                saveState();
+                renderDispatchPanel();
+                if (!silentToast) {
+                    showToast(`✅ Secret Santa email sent to ${giver.name}!`, 'success');
+                }
+                return true;
+            } catch (err) {
+                console.error('EmailJS error:', err);
+                giver.emailStatus = 'error';
+                saveState();
+                renderDispatchPanel();
+                if (!silentToast) {
+                    showToast(`Failed to send to ${giver.name}: ${err.message}`, 'error');
+                }
+                return false;
+            }
+        }
+
+        async function autoSendGroupViaEmailJS(targetGroup = 'absent') {
+            if (!isEmailJsConfigured()) {
+                toggleEmailJsDrawer();
+                showToast('Enter your EmailJS Service ID, Template ID, and Public Key first.', 'info');
+                return;
+            }
+
+            const targets = targetGroup === 'absent'
+                ? appState.participants.filter(p => p.drawStatus === 'absent')
+                : appState.participants;
+
+        async function autoSendAllViaEmailJS() {
+            if (!isEmailJsConfigured()) {
+                toggleEmailJsDrawer();
+                showToast('Enter your EmailJS Service ID, Template ID, and Public Key first.', 'info');
+                return;
+            }
+
+            const targets = appState.participants;
+            const btnAll = document.getElementById('btn-auto-send-all');
+            btnAll.disabled = true;
+
+            let successCount = 0;
+            for (const member of targets) {
+                if (member.emailStatus !== 'sent') {
+                    const ok = await sendSingleViaEmailJS(member.id, true);
+                    if (ok) successCount++;
+                    await new Promise(res => setTimeout(res, 450));
+                } else {
+                    successCount++;
+                }
+            }
+
+            btnAll.disabled = false;
+
+            if (successCount === targets.length) {
+                triggerConfetti();
+                showToast(`🎉 Auto-sent Secret Santa emails to all ${successCount} club members!`, 'success');
+            } else {
+                showToast(`Sent ${successCount}/${targets.length} emails. Check any failed cards.`, 'info');
+            }
+        }
+
+        // --- Option B: Zero-Setup 1-Click Mail Client Dispatch ---
+        function openPrefilledMailClient(giverId) {
+            const giver = appState.participants.find(p => p.id === giverId);
+            const receiver = giver ? appState.participants.find(r => r.id === giver.assignedToId) : null;
+            if (!giver || !receiver) return;
+
+            const payload = buildSecretEmailPayload(giver, receiver);
+            const mailtoUrl = `mailto:${encodeURIComponent(giver.email)}?subject=${encodeURIComponent(payload.subject)}&body=${encodeURIComponent(payload.body)}`;
+
+            // Dynamically trigger mailto without ever placing receiver's name in the DOM
+            const tempLink = document.createElement('a');
+            tempLink.href = mailtoUrl;
+            tempLink.style.display = 'none';
+            document.body.appendChild(tempLink);
+            tempLink.click();
+            document.body.removeChild(tempLink);
+
+            giver.emailStatus = 'sent';
+            saveState();
+            renderDispatchPanel();
+            showToast(`Opened pre-filled email for ${giver.name} and marked as Sent!`, 'success');
+        }
+
+        function copySecretEmailText(giverId) {
+            const giver = appState.participants.find(p => p.id === giverId);
+            const receiver = giver ? appState.participants.find(r => r.id === giver.assignedToId) : null;
+            if (!giver || !receiver) return;
+
+            const payload = buildSecretEmailPayload(giver, receiver);
+            const fullClip = `To: ${giver.email}\nSubject: ${payload.subject}\n\n${payload.body}`;
+            copyToClipboard(fullClip, `Copied secret email for ${giver.name} (hidden from screen)!`);
+
+            giver.emailStatus = 'sent';
+            saveState();
+            renderDispatchPanel();
+        }
+
+        function sendNextSequential(targetGroup = 'absent') {
+            const pool = targetGroup === 'absent'
+                ? appState.participants.filter(p => p.drawStatus === 'absent')
+                : appState.participants;
+
+            if (pool.length === 0) {
+                showToast('No members marked as Absent from Draw! Click "Email Next (All)" to email everyone.', 'info');
+                return;
+            }
+
+        function sendNextSequential() {
+            const nextUnsent = appState.participants.find(p => p.emailStatus !== 'sent');
+            if (!nextUnsent) {
+                triggerConfetti();
+                showToast('🎉 All club members have already been emailed!', 'success');
+                return;
+            }
+            if (isEmailJsConfigured()) {
+                sendSingleViaEmailJS(nextUnsent.id);
+            } else {
+                openPrefilledMailClient(nextUnsent.id);
+            }
+        }
+
+        // --- Test Preview Email using Dummy Match ("Alex Rivera") ---
+        async function sendTestPreviewEmail() {
+            const dummyGiver = {
+                name: 'Club Organizer',
+                email: appState.participants[0]?.email || 'organizer@example.com'
+            };
+            const dummyReceiver = {
+                name: 'Alex Rivera (TEST PREVIEW)',
+                wishlist: 'Sci-fi paperbacks, pour-over coffee dripper, dark chocolate'
+            };
+
+            const payload = buildSecretEmailPayload(dummyGiver, dummyReceiver);
+
+            if (isEmailJsConfigured()) {
+                showToast('Sending test preview via EmailJS...', 'info');
+                try {
+                    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            service_id: appState.emailJs.serviceId,
+                            template_id: appState.emailJs.templateId,
+                            user_id: appState.emailJs.publicKey,
+                            template_params: {
+                                to_name: dummyGiver.name,
+                                to_email: dummyGiver.email,
+                                subject: `[TEST] ${payload.subject}`,
+                                message: payload.body,
+                                event_name: appState.event.name
+                            }
+                        })
+                    });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    showToast(`✅ Test preview sent to ${dummyGiver.email}!`, 'success');
+                } catch (err) {
+                    showToast(`Test send failed: ${err.message}`, 'error');
+                }
+            } else {
+                const mailtoUrl = `mailto:${encodeURIComponent(dummyGiver.email)}?subject=${encodeURIComponent('[TEST] ' + payload.subject)}&body=${encodeURIComponent(payload.body)}`;
+                const a = document.createElement('a');
+                a.href = mailtoUrl;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast('Opened test preview email with dummy match "Alex Rivera"!', 'info');
+            }
+        }
+
+        // ==========================================
+        // 6. EMERGENCY ORGANIZER OVERRIDE
+        // ==========================================
+        function toggleEmergencyOverride() {
+            if (!appState.emergencyUnlocked) {
+                openConfirmModal(
+                    'Unlock Emergency Lookup (May Spoil Draw)?',
+                    'If you are participating in this Secret Santa, looking up pairings may spoil who has you or who others have. Continue only if someone lost their email.',
+                    () => {
+                        appState.emergencyUnlocked = true;
+                        document.getElementById('emergency-lookup-panel').classList.remove('hidden');
+                        document.getElementById('btn-emergency-override').classList.add('hidden');
+                    }
+                );
+            }
+        }
+
+        function lockEmergencyOverride() {
+            appState.emergencyUnlocked = false;
+            document.getElementById('emergency-lookup-panel').classList.add('hidden');
+            document.getElementById('emergency-result-box').classList.add('hidden');
+            document.getElementById('emergency-member-select').value = '';
+            document.getElementById('btn-emergency-override').classList.remove('hidden');
+        }
+
+        function revealSingleEmergencyMatch() {
+            const giverId = document.getElementById('emergency-member-select').value;
+            const resBox = document.getElementById('emergency-result-box');
+            if (!giverId) {
+                resBox.classList.add('hidden');
+                return;
+            }
+            const giver = appState.participants.find(p => p.id === giverId);
+            const receiver = giver ? appState.participants.find(r => r.id === giver.assignedToId) : null;
+            if (!giver || !receiver) return;
+
+            resBox.innerHTML = `
+                🎁 <strong>${escapeHtml(giver.name)}</strong> is Secret Santa for:
+                <span class="underline text-berry-700">${escapeHtml(receiver.name)}</span>
+            `;
+            resBox.classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 7. DEMO DATA & JSON BACKUP EXPORT/IMPORT
+        // ==========================================
+        function loadDemoClub() {
+            const applyDemo = () => {
+                appState = {
+                    ...appState,
+                    event: {
+                        name: 'Creative Coders Club Santa 2026',
+                        budget: '₹500 / $20',
+                        date: 'Dec 24, 2026 at 6:00 PM • Club Room 302',
+                        rules: 'Everyone meets in person for the gift exchange! Wrap your gift and attach a playful clue tag instead of your name.'
+                    },
+                    participants: [
+                        {
+                            id: 'demo_1',
+                            name: 'Ananya Verma',
+                            email: 'ananya.verma@example.com',
+                            wishlist: 'Scented candles, mystery novels, dark chocolate, pastel sticky notes',
+                            assignedToId: null,
+                            emailStatus: 'queued'
+                        },
+                        {
+                            id: 'demo_2',
+                            name: 'Rohan Kulkarni',
+                            email: 'rohan.kulkarni@example.com',
+                            wishlist: 'Mechanical keyboard keycaps, specialty filter coffee beans, graphic tees (Size L)',
+                            assignedToId: null,
+                            emailStatus: 'queued'
+                        },
+                        {
+                            id: 'demo_3',
+                            name: 'Meera Nair',
+                            email: 'meera.nair@example.com',
+                            wishlist: 'Indoor desk succulents, canvas tote bags, watercolor brush pens',
+                            assignedToId: null,
+                            emailStatus: 'queued'
+                        },
+                        {
+                            id: 'demo_4',
+                            name: 'Devansh Patel',
+                            email: 'devansh.patel@example.com',
+                            wishlist: 'Sci-fi paperbacks, cozy winter socks, wooden puzzle cubes',
+                            assignedToId: null,
+                            emailStatus: 'queued'
+                        },
+                        {
+                            id: 'demo_5',
+                            name: 'Kabir Das',
+                            email: 'kabir.das@example.com',
+                            wishlist: 'Card & board games, insulated travel mug, anime laptop stickers',
+                            assignedToId: null,
+                            emailStatus: 'queued'
+                        }
+                    ],
+                    exclusions: [['demo_1', 'demo_2']],
+                    drawGeneratedAt: null,
+                    emergencyUnlocked: false
+                };
+
+                saveState();
+                syncUIWithState();
+                switchTab('setup');
+                showToast('Loaded 5 sample club members ready for auto-emailing!', 'success');
+            };
+
+                saveState();
+                syncUIWithState();
+                switchTab('setup');
+                showToast('Loaded sample club (3 At Draw Meeting, 2 Absent from Draw)!', 'success');
+            };
+
+            if (appState.participants.length > 0) {
+                openConfirmModal(
+                    'Replace Current Club with Demo Data?',
+                    'This will overwrite your current roster and pairings with sample club members.',
+                    applyDemo
+                );
+            } else {
+                applyDemo();
+            }
+        }
+
+        function exportState() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `secret-santa-${appState.event.name.toLowerCase().replace(/\s+/g, '-')}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON downloaded!', 'success');
+        }
+
+        function importState(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!imported.event || !Array.isArray(imported.participants)) {
+                        throw new Error('Invalid format');
+                    }
+                    appState = { ...appState, ...imported, emergencyUnlocked: false };
+                    saveState();
+                    syncUIWithState();
+                    showToast('Secret Santa roster & state restored!', 'success');
+                } catch (err) {
+                    showToast('Invalid Secret Santa JSON backup file.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 8. UTILITIES (CLIPBOARD, TOASTS, MODAL, FX)
+        // ==========================================
+        function toggleSnowfall() {
+            appState.snowEnabled = !appState.snowEnabled;
+            document.body.classList.toggle('snow-paused', !appState.snowEnabled);
+            saveState();
+        }
+
+        function copyToClipboard(text, successMessage) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMessage, 'success');
+            } catch (err) {
+                showToast('Could not copy to clipboard.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-evergreen-900 text-white border-emerald-500',
+                error: 'bg-berry-700 text-white border-red-400',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            confirmBtn.onclick = () => {
+                close();
+                onConfirm();
+            };
+            cancelBtn.onclick = close;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function triggerConfetti() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 70,
+                    spread: 65,
+                    origin: { y: 0.6 },
+                    colors: ['#B91C1C', '#14362B', '#FACC15', '#FFFFFF']
+                });
+            }
+        }
+
+        function createSnowflakes() {
+            const container = document.getElementById('snow-container');
+            const symbols = ['❄', '•', '❅'];
+            for (let i = 0; i < 18; i++) {
+                const flake = document.createElement('div');
+                flake.className = 'snowflake';
+                flake.textContent = symbols[i % symbols.length];
+                flake.style.left = Math.random() * 100 + 'vw';
+                flake.style.fontSize = (Math.random() * 10 + 10) + 'px';
+                flake.style.animationDuration = (Math.random() * 12 + 10) + 's';
+                flake.style.animationDelay = (Math.random() * 10) + 's';
+                container.appendChild(flake);
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
